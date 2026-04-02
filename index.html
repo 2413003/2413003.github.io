@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MK Chess · Session Manager</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#080c14;--bg2:#111827;--bg3:#1a2535;--border:#243044;
+  --text:#eef2f8;--text2:#7a90a8;--accent:#f0a500;--accent2:#d49000;
+  --green:#22c55e;--red:#ef4444;--blue:#60a5fa;--purple:#a78bfa;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;min-height:100vh;}
+a{color:inherit;text-decoration:none;}
+nav{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 1.5rem;display:flex;align-items:center;gap:1rem;height:54px;position:sticky;top:0;z-index:100;}
+.brand{font-family:'Bebas Neue',sans-serif;font-size:1.35rem;letter-spacing:.12em;color:var(--accent);white-space:nowrap;}
+.brand span{color:var(--text2);}
+.nav-links{display:flex;gap:2px;flex:1;}
+.nav-btn{padding:.35rem .8rem;border-radius:5px;color:var(--text2);cursor:pointer;font-size:.82rem;font-weight:600;border:none;background:none;font-family:inherit;transition:all .15s;white-space:nowrap;}
+.nav-btn:hover{color:var(--text);background:var(--bg3);}
+.nav-btn.active{color:var(--accent);background:rgba(240,165,0,.1);}
+.nav-right{display:flex;align-items:center;gap:.6rem;margin-left:auto;}
+.session-pill{padding:.2rem .75rem;border-radius:999px;font-size:.72rem;font-weight:700;font-family:'IBM Plex Mono',monospace;letter-spacing:.06em;white-space:nowrap;}
+.pill-on{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);}
+.pill-off{background:rgba(122,144,168,.08);color:var(--text2);border:1px solid var(--border);}
+.db-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;cursor:help;}
+.db-dot.connected{background:var(--green);box-shadow:0 0 5px var(--green);}
+.db-dot.disconnected{background:var(--red);}
+.db-dot.loading{background:var(--accent);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+.view{display:none;padding:2rem 1.5rem;max-width:1100px;margin:0 auto;}
+.view.active{display:block;}
+h1{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.06em;margin-bottom:.2rem;}
+.sub{color:var(--text2);font-size:.88rem;margin-bottom:1.75rem;}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.75rem;}
+.stat{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1.25rem;text-align:center;}
+.stat-val{font-family:'Bebas Neue',sans-serif;font-size:2.2rem;color:var(--accent);line-height:1;}
+.stat-lbl{font-size:.7rem;color:var(--text2);text-transform:uppercase;letter-spacing:.1em;margin-top:.2rem;}
+.btn{display:inline-flex;align-items:center;gap:.4rem;padding:.55rem 1.1rem;border-radius:6px;font-family:'IBM Plex Sans',sans-serif;font-weight:600;font-size:.85rem;cursor:pointer;border:none;transition:all .15s;}
+.btn-primary{background:var(--accent);color:#000;}
+.btn-primary:hover{background:var(--accent2);}
+.btn-secondary{background:var(--bg3);color:var(--text);border:1px solid var(--border);}
+.btn-secondary:hover{border-color:var(--text2);}
+.btn-danger{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.25);}
+.btn-danger:hover{background:rgba(239,68,68,.2);}
+.btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border);}
+.btn-ghost:hover{color:var(--text);}
+.btn-purple{background:rgba(167,139,250,.12);color:var(--purple);border:1px solid rgba(167,139,250,.25);}
+.btn-purple:hover{background:rgba(167,139,250,.2);}
+.btn-lg{padding:.8rem 1.75rem;font-size:.95rem;}
+.btn-sm{padding:.3rem .7rem;font-size:.75rem;}
+.btn:disabled{opacity:.35;cursor:not-allowed;}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1.5rem;}
+.alert{padding:.875rem 1.1rem;border-radius:7px;font-size:.875rem;margin-bottom:1.5rem;display:flex;align-items:flex-start;gap:.6rem;}
+.alert-warn{background:rgba(240,165,0,.08);border:1px solid rgba(240,165,0,.25);color:var(--accent);}
+.alert-info{background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);color:var(--blue);}
+.alert-ok{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);color:var(--green);}
+.alert-purple{background:rgba(167,139,250,.08);border:1px solid rgba(167,139,250,.25);color:var(--purple);}
+.pairings-list{display:flex;flex-direction:column;gap:.6rem;}
+.pairing-row{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;display:grid;grid-template-columns:2.5rem 1fr 3rem 1fr auto;align-items:center;gap:1rem;transition:border-color .2s;}
+.pairing-row.done{border-color:rgba(34,197,94,.3);}
+.pairing-row.highlight{border-color:var(--accent);box-shadow:0 0 0 2px rgba(240,165,0,.1);}
+.board-n{font-family:'Bebas Neue',sans-serif;font-size:1.6rem;color:var(--text2);text-align:center;line-height:1;}
+.p-name{font-weight:600;font-size:.95rem;}
+.p-color{font-size:.7rem;color:var(--text2);font-family:'IBM Plex Mono',monospace;margin-top:.1rem;}
+.vs{font-family:'Bebas Neue',sans-serif;font-size:.9rem;color:var(--text2);text-align:center;letter-spacing:.08em;}
+.result-btns{display:flex;gap:.35rem;align-items:center;}
+.r-btn{padding:.25rem .6rem;border-radius:4px;font-size:.75rem;font-weight:700;cursor:pointer;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-family:'IBM Plex Mono',monospace;transition:all .15s;}
+.r-btn:hover{border-color:var(--text2);color:var(--text);}
+.r-btn.sel-w{background:rgba(245,240,224,.15);border-color:#d4c89a;color:#f5f0dc;}
+.r-btn.sel-d{background:rgba(96,165,250,.12);border-color:var(--blue);color:var(--blue);}
+.r-btn.sel-b{background:rgba(122,144,168,.12);border-color:var(--text2);color:var(--text);}
+.bye-row{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.875rem 1.25rem;font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--text2);}
+.round-tabs{display:flex;gap:.4rem;margin-bottom:1.5rem;flex-wrap:wrap;}
+.rtab{padding:.35rem .9rem;border-radius:5px;font-size:.8rem;font-weight:600;cursor:pointer;border:1px solid transparent;background:none;color:var(--text2);font-family:inherit;transition:all .15s;}
+.rtab:hover{color:var(--text);}
+.rtab.active{background:var(--bg3);border-color:var(--border);color:var(--text);}
+.player-list{display:flex;flex-direction:column;gap:.4rem;}
+.player-item{background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:.875rem 1.1rem;display:flex;align-items:center;gap:.875rem;transition:all .15s;}
+.player-item:hover{border-color:var(--accent);}
+.player-item.checked{border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.04);}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--bg3);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;color:var(--accent);flex-shrink:0;}
+.player-info{flex:1;}
+.player-name-text{font-weight:600;font-size:.9rem;}
+.player-meta{font-family:'IBM Plex Mono',monospace;font-size:.72rem;color:var(--text2);margin-top:.1rem;}
+.checkin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:.75rem;margin-top:1.25rem;}
+.ci-card{background:var(--bg2);border:2px solid var(--border);border-radius:10px;padding:1.1rem;cursor:pointer;transition:all .15s;text-align:center;user-select:none;}
+.ci-card:hover{border-color:var(--accent);transform:translateY(-1px);}
+.ci-card.checked{border-color:var(--green);background:rgba(34,197,94,.06);}
+.ci-card:active{transform:scale(.97);}
+.ci-name{font-weight:700;font-size:.95rem;margin-bottom:.2rem;}
+.ci-rating{font-family:'IBM Plex Mono',monospace;font-size:.75rem;color:var(--text2);}
+.ci-tick{font-size:1.4rem;margin-top:.4rem;}
+.lb-table{width:100%;border-collapse:collapse;}
+.lb-table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text2);font-weight:700;padding:.6rem 1rem;text-align:left;border-bottom:1px solid var(--border);}
+.lb-table td{padding:.75rem 1rem;border-bottom:1px solid rgba(36,48,68,.5);font-size:.9rem;}
+.lb-table tr:last-child td{border-bottom:none;}
+.lb-table tr:hover td{background:var(--bg3);}
+.rank-gold{color:var(--accent);font-family:'Bebas Neue',sans-serif;font-size:1.3rem;}
+.rank-silver{color:#c0c0c0;font-family:'Bebas Neue',sans-serif;font-size:1.3rem;}
+.rank-bronze{color:#cd7f32;font-family:'Bebas Neue',sans-serif;font-size:1.3rem;}
+.rank-n{color:var(--text2);font-family:'IBM Plex Mono',monospace;font-size:.9rem;}
+.rating-badge{font-family:'IBM Plex Mono',monospace;font-size:.8rem;padding:.15rem .5rem;border-radius:4px;background:rgba(240,165,0,.1);color:var(--accent);}
+.record{font-family:'IBM Plex Mono',monospace;font-size:.78rem;color:var(--text2);}
+.sparkbar{display:inline-flex;align-items:flex-end;gap:2px;height:20px;vertical-align:middle;}
+.sparkbar-seg{width:5px;border-radius:1px;}
+.session-history{display:flex;flex-direction:column;gap:.4rem;margin-top:.75rem;}
+.sh-row{background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:.75rem 1.1rem;display:flex;align-items:center;gap:1rem;font-size:.85rem;}
+.sh-date{font-family:'IBM Plex Mono',monospace;font-size:.75rem;color:var(--text2);width:6rem;flex-shrink:0;}
+.sh-info{flex:1;}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+.fg{margin-bottom:1.1rem;}
+.fg label{display:block;font-size:.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:.35rem;}
+.fg input,.fg select{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:.575rem .8rem;color:var(--text);font-family:inherit;font-size:.875rem;transition:border-color .15s;}
+.fg input:focus,.fg select:focus{outline:none;border-color:var(--accent);}
+.fg code{display:block;background:#030608;border:1px solid var(--border);border-radius:4px;padding:.875rem;font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text2);line-height:1.7;white-space:pre-wrap;margin-top:.4rem;max-height:200px;overflow-y:auto;}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:200;backdrop-filter:blur(3px);}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:1.75rem;width:90%;max-width:520px;max-height:90vh;overflow-y:auto;}
+.modal h2{font-family:'Bebas Neue',sans-serif;font-size:1.4rem;margin-bottom:1.25rem;}
+.modal-actions{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.25rem;}
+#toast{position:fixed;bottom:1.75rem;right:1.75rem;background:var(--bg2);border:1px solid var(--border);border-radius:7px;padding:.75rem 1.1rem;font-size:.85rem;z-index:999;display:none;align-items:center;gap:.5rem;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+#view-display{max-width:100%;padding:0;background:var(--bg);min-height:100vh;}
+.dv-header{background:var(--bg2);border-bottom:3px solid var(--accent);padding:1.25rem 3rem;display:flex;align-items:center;justify-content:space-between;}
+.dv-title{font-family:'Bebas Neue',sans-serif;font-size:2.75rem;letter-spacing:.1em;color:var(--accent);}
+.dv-subtitle{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;color:var(--text2);letter-spacing:.06em;}
+.dv-clock{font-family:'IBM Plex Mono',monospace;font-size:1.1rem;color:var(--text2);}
+.dv-body{padding:2.5rem 3rem;}
+.dv-round-label{font-family:'Bebas Neue',sans-serif;font-size:1.2rem;color:var(--text2);letter-spacing:.15em;margin-bottom:1.5rem;}
+.dv-pairing{background:var(--bg2);border:1px solid var(--border);border-radius:12px;display:grid;grid-template-columns:4.5rem 1fr 4rem 1fr 9rem;align-items:center;gap:2rem;padding:1.4rem 2.5rem;margin-bottom:1rem;}
+.dv-pairing.done{border-color:rgba(34,197,94,.3);}
+.dv-board{font-family:'Bebas Neue',sans-serif;font-size:3.5rem;color:var(--accent);line-height:1;text-align:center;}
+.dv-pname{font-size:1.6rem;font-weight:600;line-height:1.2;}
+.dv-pcolor{font-size:.8rem;color:var(--text2);font-family:'IBM Plex Mono',monospace;margin-top:.2rem;}
+.dv-vs{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;color:var(--text2);text-align:center;}
+.dv-result{font-family:'IBM Plex Mono',monospace;font-size:.9rem;text-align:center;padding:.4rem .8rem;border-radius:6px;}
+.dv-result.pending{color:var(--text2);background:rgba(255,255,255,.03);}
+.dv-result.done{color:var(--green);background:rgba(34,197,94,.08);}
+.dv-bye{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:1.1rem 2.5rem;font-family:'IBM Plex Mono',monospace;color:var(--text2);font-size:.9rem;margin-bottom:1rem;}
+.dv-waiting{text-align:center;padding:5rem 2rem;}
+.dv-waiting .big{font-family:'Bebas Neue',sans-serif;font-size:4rem;color:var(--text2);letter-spacing:.1em;margin-bottom:1rem;}
+.dv-status-bar{background:var(--bg3);border-top:1px solid var(--border);padding:.75rem 3rem;font-family:'IBM Plex Mono',monospace;font-size:.78rem;color:var(--text2);display:flex;gap:3rem;flex-wrap:wrap;}
+.dv-status-bar span b{color:var(--text);}
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1rem;margin-top:1.25rem;}
+.qr-card-item{background:#fff;border-radius:10px;padding:1rem;text-align:center;color:#000;}
+.qr-card-item .qn{font-family:'IBM Plex Sans',sans-serif;font-weight:700;font-size:.9rem;margin-bottom:.25rem;}
+.qr-card-item .qrs{font-size:.65rem;color:#666;}
+.divider{height:1px;background:var(--border);margin:1.5rem 0;}
+.flex-between{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;}
+.flex-gap{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;}
+.mt-1{margin-top:.5rem;}.mt-2{margin-top:1rem;}.mt-3{margin-top:1.5rem;}
+.mb-1{margin-bottom:.5rem;}.mb-2{margin-bottom:1rem;}
+.text-sm{font-size:.82rem;}.text-muted{color:var(--text2);}
+.text-mono{font-family:'IBM Plex Mono',monospace;}
+.empty-state{text-align:center;padding:3rem;color:var(--text2);}
+.empty-state .big{font-size:2.5rem;margin-bottom:.75rem;}
+.tag{display:inline-flex;align-items:center;padding:.15rem .5rem;border-radius:3px;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;font-family:'IBM Plex Mono',monospace;}
+.tag-green{background:rgba(34,197,94,.1);color:var(--green);}
+.tag-amber{background:rgba(240,165,0,.1);color:var(--accent);}
+@media print{nav,.no-print{display:none!important;}.view{padding:0;}#view-players.active{display:block;}.qr-grid{grid-template-columns:repeat(4,1fr);}body{background:white;}}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">MK <span>CHESS</span></div>
+  <div class="nav-links">
+    <button class="nav-btn active" onclick="nav('home')">Home</button>
+    <button class="nav-btn" onclick="nav('checkin')">Check-In</button>
+    <button class="nav-btn" onclick="nav('pairings')">Pairings</button>
+    <button class="nav-btn" onclick="nav('display')">📺 Display</button>
+    <button class="nav-btn" onclick="nav('players')">Players</button>
+    <button class="nav-btn" onclick="nav('season')">Season</button>
+  </div>
+  <div class="nav-right">
+    <div id="db-dot" class="db-dot disconnected" title="Not connected — using local storage"></div>
+    <div id="session-pill" class="session-pill pill-off">NO SESSION</div>
+    <button class="btn btn-sm btn-ghost no-print" onclick="openConfig()">⚙</button>
+  </div>
+</nav>
+
+<!-- HOME -->
+<div id="view-home" class="view active">
+  <h1>Session Dashboard</h1>
+  <p class="sub" id="home-date"></p>
+  <div class="stats-row">
+    <div class="stat"><div class="stat-val" id="stat-players">0</div><div class="stat-lbl">Registered</div></div>
+    <div class="stat"><div class="stat-val" id="stat-checkedin">0</div><div class="stat-lbl">Checked In</div></div>
+    <div class="stat"><div class="stat-val" id="stat-rounds">0</div><div class="stat-lbl">Rounds Today</div></div>
+    <div class="stat"><div class="stat-val" id="stat-sessions">–</div><div class="stat-lbl">Sessions All-Time</div></div>
+  </div>
+  <div id="home-alert" class="alert alert-info" style="display:none;"></div>
+  <div class="card">
+    <div class="flex-between mb-2">
+      <div>
+        <div style="font-weight:700;font-size:1rem;">Session Control</div>
+        <div class="text-sm text-muted mt-1" id="session-status-text">No active session</div>
+      </div>
+      <div class="flex-gap">
+        <button id="btn-start" class="btn btn-primary btn-lg" onclick="startSession()">▶ Start Session</button>
+        <button id="btn-next-round" class="btn btn-secondary btn-lg" onclick="nextRound()" style="display:none;">⊕ Next Round</button>
+        <button id="btn-end" class="btn btn-danger" onclick="endSession()" style="display:none;">■ End Session</button>
+      </div>
+    </div>
+    <div id="home-round-progress" style="display:none;">
+      <div class="divider"></div>
+      <div class="text-sm text-muted mb-1">Round Progress</div>
+      <div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;">
+        <div id="home-progress-bar" style="height:100%;background:var(--green);border-radius:3px;transition:width .5s;width:0%;"></div>
+      </div>
+      <div class="flex-between mt-1">
+        <span class="text-sm text-muted text-mono" id="home-progress-text">0 / 0 results</span>
+        <span class="text-sm text-muted" id="home-round-label"></span>
+      </div>
+    </div>
+  </div>
+  <div class="divider"></div>
+  <div class="flex-gap">
+    <button class="btn btn-ghost" onclick="nav('checkin')">🚪 Check-In Tablet</button>
+    <button class="btn btn-ghost" onclick="nav('pairings')">♟ Pairings</button>
+    <button class="btn btn-ghost" onclick="nav('display')">📺 TV Display</button>
+    <button class="btn btn-ghost" onclick="nav('season')">🏆 Season Board</button>
+    <button class="btn btn-purple" onclick="openConfig()">⚙ Connect Database</button>
+  </div>
+</div>
+
+<!-- CHECK-IN -->
+<div id="view-checkin" class="view">
+  <div class="flex-between">
+    <div><h1>Check-In</h1><p class="sub">Tap your name to check in for today's session</p></div>
+    <span class="text-mono text-muted text-sm no-print" id="checkin-count">0 checked in</span>
+  </div>
+  <div id="checkin-alert" class="alert alert-info" style="display:none;"></div>
+  <div id="checkin-grid" class="checkin-grid"></div>
+</div>
+
+<!-- PAIRINGS -->
+<div id="view-pairings" class="view">
+  <div class="flex-between mb-2">
+    <div><h1>Pairings</h1><p class="sub" id="pairings-sub">No active session</p></div>
+  </div>
+  <div id="pairings-alert" class="alert alert-info" style="display:none;"></div>
+  <div id="round-tabs" class="round-tabs"></div>
+  <div id="pairings-list" class="pairings-list"></div>
+</div>
+
+<!-- DISPLAY (TV) -->
+<div id="view-display" class="view">
+  <div class="dv-header">
+    <div><div class="dv-title">MK CHESS</div><div class="dv-subtitle" id="dv-subtitle">SESSION PAIRINGS</div></div>
+    <div id="dv-clock" class="dv-clock"></div>
+  </div>
+  <div class="dv-body"><div id="dv-content"></div></div>
+  <div class="dv-status-bar">
+    <span><b id="dv-s-checkedin">0</b> players</span>
+    <span>Round <b id="dv-s-round">–</b></span>
+    <span><b id="dv-s-done">–</b> results in</span>
+    <span id="dv-s-date"></span>
+    <span id="dv-s-sync" style="margin-left:auto;color:var(--green);"></span>
+  </div>
+</div>
+
+<!-- PLAYERS -->
+<div id="view-players" class="view">
+  <div class="flex-between mb-2">
+    <div><h1>Player Roster</h1><p class="sub">Manage players and print QR check-in cards</p></div>
+    <div class="flex-gap no-print">
+      <button class="btn btn-secondary" onclick="printQRCards()">🖨 Print QR Cards</button>
+      <button class="btn btn-primary" onclick="openAddPlayer()">+ Add Player</button>
+    </div>
+  </div>
+  <div id="qr-grid-section" style="display:none;" class="mb-2">
+    <div class="flex-gap" style="font-weight:700;margin-bottom:.75rem;">QR Check-In Cards <button class="btn btn-sm btn-ghost" onclick="hideQRSection()">Hide</button></div>
+    <div id="qr-grid" class="qr-grid"></div>
+  </div>
+  <div id="player-list" class="player-list"></div>
+  <div id="players-empty" class="empty-state" style="display:none;"><div class="big">♟</div><div>No players yet</div></div>
+</div>
+
+<!-- SEASON -->
+<div id="view-season" class="view">
+  <div class="flex-between mb-2">
+    <div><h1>Season Leaderboard</h1><p class="sub">All-time rankings, records, and rating progression</p></div>
+    <button class="btn btn-ghost btn-sm no-print" onclick="resetSeason()" style="opacity:.5;">Reset Season</button>
+  </div>
+  <div id="season-alert" class="alert alert-info" style="display:none;"></div>
+  <div class="card mb-2">
+    <div style="font-weight:700;margin-bottom:1rem;">Rankings by Rating</div>
+    <table class="lb-table"><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Record</th><th>Sessions</th><th>Trend</th></tr></thead>
+    <tbody id="lb-body"></tbody></table>
+  </div>
+  <div>
+    <div style="font-weight:700;margin-bottom:.5rem;">Session History</div>
+    <div id="session-history" class="session-history"></div>
+  </div>
+</div>
+
+<!-- MODAL: Add/Edit Player -->
+<div id="modal-player" class="overlay" style="display:none;">
+  <div class="modal">
+    <h2 id="modal-player-title">Add Player</h2>
+    <div class="form-row">
+      <div class="fg"><label>First Name</label><input id="p-fname" type="text" placeholder="Alex"></div>
+      <div class="fg"><label>Last Name</label><input id="p-lname" type="text" placeholder="Smith"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>Rating</label><input id="p-rating" type="number" placeholder="800" min="100" max="3000"></div>
+      <div class="fg"><label>Age Group</label>
+        <select id="p-age"><option>Under 8</option><option>Under 10</option><option selected>Under 12</option><option>Under 14</option><option>Under 16</option><option>Under 18</option></select>
+      </div>
+    </div>
+    <input type="hidden" id="p-id">
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-player')">Cancel</button>
+      <button class="btn btn-primary" onclick="savePlayer()">Save Player</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Database Config -->
+<div id="modal-config" class="overlay" style="display:none;">
+  <div class="modal">
+    <h2>⚙ Connect to Supabase</h2>
+    <div class="alert alert-purple">Supabase enables real-time sync — results entered on one device instantly appear on the TV display, check-in tablet, and all other devices.</div>
+    <div class="fg"><label>Supabase Project URL</label><input id="cfg-url" type="text" placeholder="https://xxxxxxxxxxxx.supabase.co"></div>
+    <div class="fg"><label>Supabase Anon Key</label><input id="cfg-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..."></div>
+    <div class="fg">
+      <label>Step 1 — Run this SQL in your Supabase project → SQL Editor</label>
+      <code>create table if not exists players (
+  id text primary key,
+  name text not null,
+  rating integer default 800,
+  age_group text default 'Under 12',
+  wins integer default 0,
+  losses integer default 0,
+  draws integer default 0,
+  rating_history jsonb default '[]',
+  sessions_played integer default 0,
+  created_at timestamptz default now()
+);
+
+create table if not exists sessions (
+  id text primary key,
+  date text,
+  active boolean default true,
+  current_round integer default 0,
+  checked_in jsonb default '[]',
+  rounds jsonb default '[]',
+  player_count integer default 0,
+  created_at timestamptz default now()
+);
+
+alter table players enable row level security;
+alter table sessions enable row level security;
+create policy "open" on players for all using (true) with check (true);
+create policy "open" on sessions for all using (true) with check (true);</code>
+    </div>
+    <div id="cfg-status" class="text-sm text-muted mt-1"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('modal-config')">Cancel</button>
+      <button class="btn btn-ghost" onclick="clearConfig()">Disconnect</button>
+      <button class="btn btn-primary" onclick="saveConfig()">Connect ✓</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ========== SUPABASE ==========
+let sb=null, rtChannel=null, dbConnected=false;
+const {createClient}=supabase;
+
+function initSB(url,key){
+  try{ sb=createClient(url,key); setDot('loading'); return true; }catch(e){ return false; }
+}
+function setDot(s){
+  const d=document.getElementById('db-dot');
+  d.className='db-dot '+s;
+  const t={connected:'Supabase connected ✓',loading:'Connecting...',disconnected:'Offline — using local storage'};
+  d.title=t[s]||s; dbConnected=(s==='connected');
+}
+function getCfg(){ return{url:localStorage.getItem('mk_sb_url')||'',key:localStorage.getItem('mk_sb_key')||''}; }
+function saveCfgLocal(u,k){ localStorage.setItem('mk_sb_url',u); localStorage.setItem('mk_sb_key',k); }
+function clearConfig(){
+  localStorage.removeItem('mk_sb_url'); localStorage.removeItem('mk_sb_key');
+  sb=null; setDot('disconnected'); closeModal('modal-config');
+  showToast('Disconnected — using local storage','info');
+}
+
+// ========== DATA ==========
+let players=[], session=blankSess(), sessionHistory=[];
+
+function blankSess(){ return{id:null,active:false,date:null,checkedIn:[],rounds:[],currentRound:0}; }
+
+function normPlayer(p){
+  return{id:p.id,name:p.name,rating:p.rating||800,ageGroup:p.age_group||p.ageGroup||'Under 12',
+    wins:p.wins||0,losses:p.losses||0,draws:p.draws||0,
+    ratingHistory:p.rating_history||p.ratingHistory||[],sessionsPlayed:p.sessions_played||p.sessionsPlayed||0};
+}
+function normSess(s){
+  return{id:s.id,active:s.active,date:s.date,checkedIn:s.checked_in||s.checkedIn||[],
+    rounds:s.rounds||[],currentRound:s.current_round??s.currentRound??0};
+}
+
+async function loadPlayers(){
+  if(sb){
+    try{
+      const{data,error}=await sb.from('players').select('*').order('rating',{ascending:false});
+      if(error) throw error;
+      players=(data||[]).map(normPlayer); setDot('connected'); return;
+    }catch(e){ console.error(e); }
+  }
+  const r=localStorage.getItem('mk_chess_players');
+  players=r?JSON.parse(r).map(normPlayer):[];
+}
+
+async function loadSession(){
+  if(sb){
+    try{
+      const{data}=await sb.from('sessions').select('*').eq('active',true).order('created_at',{ascending:false}).limit(1);
+      session=data&&data.length>0?normSess(data[0]):blankSess(); return;
+    }catch(e){}
+  }
+  const r=localStorage.getItem('mk_chess_session');
+  session=r?normSess(JSON.parse(r)):blankSess();
+}
+
+async function loadHistory(){
+  if(sb){
+    try{
+      const{data}=await sb.from('sessions').select('id,date,active,player_count,rounds,created_at').order('created_at',{ascending:false}).limit(30);
+      sessionHistory=data||[];
+    }catch(e){}
+  }
+}
+
+async function saveSess(){
+  if(!session.id) session.id='sess-'+Date.now();
+  const row={id:session.id,active:session.active,date:session.date,checked_in:session.checkedIn,
+    rounds:session.rounds,current_round:session.currentRound,player_count:session.checkedIn.length};
+  if(sb){ const{error}=await sb.from('sessions').upsert(row); if(error) console.error(error); }
+  localStorage.setItem('mk_chess_session',JSON.stringify(session));
+}
+
+async function savePlayerDB(p){
+  const row={id:p.id,name:p.name,rating:p.rating,age_group:p.ageGroup,wins:p.wins,losses:p.losses,draws:p.draws,
+    rating_history:p.ratingHistory||[],sessions_played:p.sessionsPlayed||0};
+  if(sb){ const{error}=await sb.from('players').upsert(row); if(error) console.error(error); }
+  localStorage.setItem('mk_chess_players',JSON.stringify(players));
+}
+
+async function deletePlayerDB(id){
+  if(sb) await sb.from('players').delete().eq('id',id);
+  localStorage.setItem('mk_chess_players',JSON.stringify(players));
+}
+
+// ========== REALTIME ==========
+function subscribeRT(){
+  if(!sb||rtChannel) return;
+  rtChannel=sb.channel('mk-chess')
+    .on('postgres_changes',{event:'*',schema:'public',table:'sessions'},payload=>{
+      const u=normSess(payload.new||{});
+      if(u.active||u.id===session.id){
+        session=u; refreshAll();
+        const el=document.getElementById('dv-s-sync');
+        if(el){ el.textContent='↻ LIVE'; setTimeout(()=>{if(el)el.textContent='';},2000); }
+      }
+    })
+    .on('postgres_changes',{event:'*',schema:'public',table:'players'},()=>{
+      loadPlayers().then(()=>{ renderPlayers(); renderSeason(); });
+    })
+    .subscribe(s=>{ if(s==='SUBSCRIBED') setDot('connected'); });
+}
+
+// ========== SWISS PAIRING ==========
+function getScores(){
+  const scores={},opponents={},colorCount={},hadBye=new Set();
+  for(const pid of session.checkedIn){ scores[pid]=0; opponents[pid]=[]; colorCount[pid]={w:0,b:0}; }
+  for(const round of session.rounds){
+    if(round.bye) hadBye.add(round.bye);
+    for(const p of round.pairings){
+      opponents[p.white]?.push(p.black); opponents[p.black]?.push(p.white);
+      if(colorCount[p.white]) colorCount[p.white].w++;
+      if(colorCount[p.black]) colorCount[p.black].b++;
+      if(p.result==='w') scores[p.white]=(scores[p.white]||0)+1;
+      else if(p.result==='b') scores[p.black]=(scores[p.black]||0)+1;
+      else if(p.result==='d'){ scores[p.white]=(scores[p.white]||0)+.5; scores[p.black]=(scores[p.black]||0)+.5; }
+    }
+  }
+  return{scores,opponents,colorCount,hadBye};
+}
+
+function generatePairings(){
+  const active=session.checkedIn.map(id=>players.find(p=>p.id===id)).filter(Boolean);
+  const{scores,opponents,colorCount,hadBye}=getScores();
+  const sorted=[...active].sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0)||b.rating-a.rating);
+  let byeId=null; const pool=[...sorted];
+  if(pool.length%2===1){
+    for(let i=pool.length-1;i>=0;i--){ if(!hadBye.has(pool[i].id)){ byeId=pool.splice(i,1)[0].id; break; } }
+    if(!byeId) byeId=pool.pop().id;
+  }
+  const pairings=[],paired=new Set();
+  for(let i=0;i<pool.length;i++){
+    if(paired.has(pool[i].id)) continue;
+    const p1=pool[i]; let match=null;
+    for(let j=i+1;j<pool.length;j++){
+      if(!paired.has(pool[j].id)&&!opponents[p1.id]?.includes(pool[j].id)){ match=pool[j]; break; }
+    }
+    if(!match) for(let j=i+1;j<pool.length;j++){ if(!paired.has(pool[j].id)){ match=pool[j]; break; } }
+    if(match){
+      const w=(colorCount[p1.id]?.w||0)<=(colorCount[match.id]?.w||0)?p1.id:match.id;
+      const b=w===p1.id?match.id:p1.id;
+      pairings.push({white:w,black:b,result:null});
+      paired.add(p1.id); paired.add(match.id);
+    }
+  }
+  return{pairings,bye:byeId};
+}
+
+// ========== SESSION CONTROL ==========
+async function startSession(){
+  if(session.active){ showToast('Session already active','warn'); return; }
+  if(players.length===0){ showToast('Add players first','warn'); return; }
+  if(session.checkedIn.length===0) session.checkedIn=[...players.map(p=>p.id)];
+  session.active=true; session.id='sess-'+Date.now();
+  session.date=new Date().toISOString().split('T')[0];
+  session.rounds=[]; session.currentRound=0;
+  const{pairings,bye}=generatePairings();
+  session.rounds.push({pairings,bye});
+  await saveSess(); refreshAll();
+  showToast(`Session started — Round 1 ready (${session.checkedIn.length} players)`,'ok');
+}
+
+async function nextRound(){
+  if(!session.active) return;
+  const cur=session.rounds[session.currentRound];
+  const pending=cur.pairings.filter(p=>!p.result).length;
+  if(pending>0&&!confirm(`${pending} result(s) still pending. Start next round anyway?`)) return;
+  const{pairings,bye}=generatePairings();
+  session.rounds.push({pairings,bye}); session.currentRound=session.rounds.length-1;
+  await saveSess(); viewingRound=session.currentRound; refreshAll();
+  showToast(`Round ${session.currentRound+1} generated`,'ok');
+}
+
+async function endSession(){
+  if(!confirm('End session? Ratings will be updated for all players.')) return;
+  applyRatings();
+  for(const p of players) await savePlayerDB(p);
+  session.active=false; await saveSess();
+  session=blankSess(); refreshAll();
+  showToast('Session ended. Ratings updated.','ok');
+  loadHistory().then(renderSeason);
+}
+
+function applyRatings(){
+  const K=32;
+  for(const pid of session.checkedIn){
+    const p=players.find(x=>x.id===pid);
+    if(p){ p.sessionsPlayed=(p.sessionsPlayed||0)+1; if(!p.ratingHistory) p.ratingHistory=[]; }
+  }
+  for(const round of session.rounds){
+    for(const p of round.pairings){
+      if(!p.result) continue;
+      const pw=players.find(x=>x.id===p.white), pb=players.find(x=>x.id===p.black);
+      if(!pw||!pb) continue;
+      const rw=pw.rating,rb=pb.rating,ew=1/(1+Math.pow(10,(rb-rw)/400)),eb=1-ew;
+      let sw=0,sb=0;
+      if(p.result==='w'){sw=1;sb=0;pw.wins++;pb.losses++;}
+      else if(p.result==='b'){sw=0;sb=1;pb.wins++;pw.losses++;}
+      else{sw=.5;sb=.5;pw.draws++;pb.draws++;}
+      pw.rating=Math.round(rw+K*(sw-ew)); pb.rating=Math.round(rb+K*(sb-eb));
+    }
+  }
+  for(const pid of session.checkedIn){
+    const p=players.find(x=>x.id===pid);
+    if(p){ p.ratingHistory.push({date:session.date,rating:p.rating}); if(p.ratingHistory.length>20) p.ratingHistory.shift(); }
+  }
+}
+
+// ========== CHECK-IN ==========
+async function toggleCheckin(pid){
+  if(session.active){ showToast('Session in progress — check-in locked','warn'); return; }
+  if(session.checkedIn.includes(pid)) session.checkedIn=session.checkedIn.filter(x=>x!==pid);
+  else session.checkedIn.push(pid);
+  await saveSess(); renderCheckin(); renderHome();
+}
+async function checkInFromQR(pid){
+  await loadPlayers(); await loadSession();
+  if(!players.find(p=>p.id===pid)){ showToast('Player not found','warn'); return; }
+  if(session.active){ showToast('Session running. Contact session captain.','warn'); return; }
+  if(!session.checkedIn.includes(pid)){ session.checkedIn.push(pid); await saveSess(); }
+  renderCheckin(); renderHome();
+  showToast(`✓ ${players.find(x=>x.id===pid)?.name||'Player'} checked in`,'ok');
+}
+
+// ========== RESULTS ==========
+async function setResult(ri,pi,result){
+  session.rounds[ri].pairings[pi].result=result;
+  await saveSess(); renderPairings(); renderHome(); renderDisplay();
+  if(session.rounds[ri].pairings.every(p=>p.result)) showToast(`All Round ${ri+1} results in! Press Next Round when ready.`,'ok');
+}
+
+// ========== RENDERS ==========
+function renderHome(){
+  document.getElementById('home-date').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  document.getElementById('stat-players').textContent=players.length;
+  document.getElementById('stat-checkedin').textContent=session.checkedIn.length;
+  document.getElementById('stat-rounds').textContent=session.rounds.length;
+  document.getElementById('stat-sessions').textContent=sessionHistory.length||'–';
+  const pill=document.getElementById('session-pill');
+  if(session.active){pill.className='session-pill pill-on';pill.textContent=`ROUND ${session.currentRound+1} LIVE`;}
+  else{pill.className='session-pill pill-off';pill.textContent='NO SESSION';}
+  document.getElementById('btn-start').style.display=session.active?'none':'inline-flex';
+  document.getElementById('btn-end').style.display=session.active?'inline-flex':'none';
+  document.getElementById('btn-next-round').style.display=session.active?'inline-flex':'none';
+  const al=document.getElementById('home-alert');
+  if(!session.active&&players.length===0){al.style.display='flex';al.className='alert alert-warn';al.innerHTML='⚠ No players. Go to <b>Players</b> to add them.';}
+  else if(!session.active&&session.checkedIn.length>0){al.style.display='flex';al.className='alert alert-info';al.innerHTML=`ℹ ${session.checkedIn.length} player(s) checked in. Click <b>Start Session</b>.`;}
+  else al.style.display='none';
+  const prog=document.getElementById('home-round-progress');
+  if(session.active&&session.rounds.length>0){
+    prog.style.display='block';
+    const cur=session.rounds[session.currentRound];
+    const done=cur.pairings.filter(p=>p.result).length,tot=cur.pairings.length;
+    document.getElementById('home-progress-bar').style.width=(tot?Math.round(done/tot*100):0)+'%';
+    document.getElementById('home-progress-text').textContent=`${done} / ${tot} results submitted`;
+    document.getElementById('home-round-label').textContent=`Round ${session.currentRound+1}`;
+    document.getElementById('session-status-text').textContent=`Round ${session.currentRound+1} active · ${session.checkedIn.length} players`;
+  } else{prog.style.display='none';document.getElementById('session-status-text').textContent=session.active?`Session active · ${session.checkedIn.length} players`:'No active session';}
+}
+
+function renderCheckin(){
+  document.getElementById('checkin-count').textContent=`${session.checkedIn.length} / ${players.length} checked in`;
+  const al=document.getElementById('checkin-alert');
+  if(session.active){al.style.display='flex';al.className='alert alert-warn';al.innerHTML='⚠ Session in progress — check-in is locked.';}
+  else al.style.display='none';
+  document.getElementById('checkin-grid').innerHTML=[...players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{
+    const ck=session.checkedIn.includes(p.id);
+    return `<div class="ci-card${ck?' checked':''}" onclick="toggleCheckin('${p.id}')"><div class="ci-name">${p.name}</div><div class="ci-rating">${p.rating} pts · ${p.ageGroup}</div><div class="ci-tick">${ck?'✅':'○'}</div></div>`;
+  }).join('');
+}
+
+let viewingRound=0;
+function renderPairings(){
+  const al=document.getElementById('pairings-alert'),tabs=document.getElementById('round-tabs'),list=document.getElementById('pairings-list');
+  if(!session.active||session.rounds.length===0){
+    document.getElementById('pairings-sub').textContent='No active session';
+    al.style.display='flex';al.className='alert alert-info';al.innerHTML='Start a session from Home to generate pairings.';
+    tabs.innerHTML='';list.innerHTML=''; return;
+  }
+  al.style.display='none';
+  document.getElementById('pairings-sub').textContent=`${session.checkedIn.length} players · ${session.rounds.length} round(s)`;
+  if(viewingRound>=session.rounds.length) viewingRound=session.rounds.length-1;
+  tabs.innerHTML=session.rounds.map((r,i)=>{
+    const done=r.pairings.filter(p=>p.result).length;
+    return `<button class="rtab${i===viewingRound?' active':''}" onclick="setVR(${i})">Round ${i+1} <span style="color:var(--text2);font-weight:400;">${done}/${r.pairings.length}</span></button>`;
+  }).join('');
+  const round=session.rounds[viewingRound]; if(!round){list.innerHTML='';return;}
+  let html='';
+  round.pairings.forEach((p,pi)=>{
+    const pw=players.find(x=>x.id===p.white),pb=players.find(x=>x.id===p.black); if(!pw||!pb) return;
+    const ri=viewingRound, isCur=ri===session.currentRound;
+    const rBtns=isCur?`<div class="result-btns">
+      <button class="r-btn${p.result==='w'?' sel-w':''}" onclick="setResult(${ri},${pi},'w')" title="${pw.name} wins">W</button>
+      <button class="r-btn${p.result==='d'?' sel-d':''}" onclick="setResult(${ri},${pi},'d')" title="Draw">½</button>
+      <button class="r-btn${p.result==='b'?' sel-b':''}" onclick="setResult(${ri},${pi},'b')" title="${pb.name} wins">B</button>
+      ${p.result?`<button class="r-btn" onclick="setResult(${ri},${pi},null)" title="Clear">✕</button>`:''}
+    </div>`:`<div class="text-sm text-muted">${resLbl(p.result)}</div>`;
+    html+=`<div class="pairing-row${p.result?' done':''}" id="board-${pi+1}">
+      <div class="board-n">${pi+1}</div>
+      <div><div class="p-name">${pw.name}</div><div class="p-color">⬜ White · ${pw.rating}</div></div>
+      <div class="vs">VS</div>
+      <div><div class="p-name">${pb.name}</div><div class="p-color">⬛ Black · ${pb.rating}</div></div>
+      ${rBtns}
+    </div>`;
+  });
+  if(round.bye){const bp=players.find(x=>x.id===round.bye);html+=`<div class="bye-row">🏖 BYE: <b>${bp?.name||'?'}</b> — receives ½ point this round</div>`;}
+  list.innerHTML=html||'<div class="empty-state"><div>No pairings</div></div>';
+}
+function setVR(i){viewingRound=i;renderPairings();}
+function resLbl(r){return!r?'<span style="color:var(--text2)">Pending</span>':r==='w'?'⬜ White wins':r==='b'?'⬛ Black wins':'½ Draw';}
+
+function renderDisplay(){
+  const content=document.getElementById('dv-content'),sub=document.getElementById('dv-subtitle');
+  document.getElementById('dv-s-checkedin').textContent=session.checkedIn.length;
+  if(!session.active||session.rounds.length===0){
+    sub.textContent='WAITING FOR SESSION';
+    content.innerHTML=`<div class="dv-waiting"><div class="big">AWAITING SESSION</div><div style="color:var(--text2);font-size:1.1rem;">Check in at the tablet by the door when you arrive</div></div>`;
+    document.getElementById('dv-s-round').textContent='–'; document.getElementById('dv-s-done').textContent='–'; return;
+  }
+  const round=session.rounds[session.currentRound],rn=session.currentRound+1;
+  sub.textContent=`ROUND ${rn} PAIRINGS`;
+  document.getElementById('dv-s-round').textContent=rn;
+  const done=round.pairings.filter(p=>p.result).length;
+  document.getElementById('dv-s-done').textContent=`${done}/${round.pairings.length}`;
+  let html=`<div class="dv-round-label">ROUND ${rn} — Find your board number below</div>`;
+  round.pairings.forEach((p,i)=>{
+    const pw=players.find(x=>x.id===p.white),pb=players.find(x=>x.id===p.black); if(!pw||!pb) return;
+    const rt=p.result==='w'?`${pw.name} wins`:p.result==='b'?`${pb.name} wins`:p.result==='d'?'Draw':'Awaiting result';
+    html+=`<div class="dv-pairing${p.result?' done':''}"><div class="dv-board">${i+1}</div><div><div class="dv-pname">${pw.name}</div><div class="dv-pcolor">⬜ WHITE</div></div><div class="dv-vs">VS</div><div><div class="dv-pname">${pb.name}</div><div class="dv-pcolor">⬛ BLACK</div></div><div class="dv-result ${p.result?'done':'pending'}">${rt}</div></div>`;
+  });
+  if(round.bye){const bp=players.find(x=>x.id===round.bye);html+=`<div class="dv-bye">🏖 BYE this round: <b>${bp?.name||'?'}</b></div>`;}
+  if(session.rounds.length>1){
+    const{scores}=getScores();
+    const ranked=session.checkedIn.map(id=>{const p=players.find(x=>x.id===id);return p?{...p,score:scores[id]||0}:null;}).filter(Boolean).sort((a,b)=>b.score-a.score||b.rating-a.rating);
+    html+=`<div style="margin-top:2rem;"><div class="dv-round-label">SESSION STANDINGS</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem;">`;
+    ranked.forEach((p,i)=>{ html+=`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:.875rem 1.25rem;display:flex;align-items:center;gap:1rem;"><div style="font-family:'Bebas Neue',sans-serif;font-size:1.5rem;color:var(--text2);width:1.75rem;">${i+1}</div><div style="flex:1;font-weight:600;">${p.name}</div><div style="font-family:'IBM Plex Mono',monospace;font-size:1.1rem;color:var(--accent);font-weight:700;">${p.score}</div></div>`; });
+    html+='</div></div>';
+  }
+  content.innerHTML=html;
+}
+
+function renderPlayers(){
+  const list=document.getElementById('player-list'),empty=document.getElementById('players-empty');
+  if(players.length===0){list.innerHTML='';empty.style.display='block';return;}
+  empty.style.display='none';
+  list.innerHTML=[...players].sort((a,b)=>b.rating-a.rating).map(p=>{
+    const ck=session.checkedIn.includes(p.id);
+    return `<div class="player-item${ck?' checked':''}">
+      <div class="avatar">${p.name.charAt(0)}</div>
+      <div class="player-info"><div class="player-name-text">${p.name} ${ck?'<span class="tag tag-green">IN</span>':''}</div>
+      <div class="player-meta">${p.rating} rating · ${p.ageGroup} · ${p.wins||0}W ${p.draws||0}D ${p.losses||0}L · ${p.sessionsPlayed||0} sessions</div></div>
+      <div style="margin-left:auto;display:flex;gap:.4rem;" class="no-print">
+        <button class="btn btn-sm btn-secondary" onclick="editPlayer('${p.id}')">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="deletePlayer('${p.id}')">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSeason(){
+  const al=document.getElementById('season-alert');
+  if(players.length===0){al.style.display='flex';al.className='alert alert-info';al.innerHTML='No player data yet. Add players and run sessions.';return;}
+  al.style.display='none';
+  const sorted=[...players].sort((a,b)=>b.rating-a.rating);
+  const rc=['rank-gold','rank-silver','rank-bronze'];
+  document.getElementById('lb-body').innerHTML=sorted.map((p,i)=>{
+    const total=(p.wins||0)+(p.losses||0)+(p.draws||0);
+    const wp=total>0?Math.round((p.wins/total)*100):0;
+    const spark=sparkline(p.ratingHistory||[]);
+    return `<tr><td><span class="${rc[i]||'rank-n'}">${i+1}</span></td>
+      <td><span style="font-weight:600;">${p.name}</span> <span class="tag tag-amber">${p.ageGroup}</span></td>
+      <td><span class="rating-badge">${p.rating}</span></td>
+      <td><span class="record">${p.wins||0}W ${p.draws||0}D ${p.losses||0}L${total>0?' · '+wp+'%':''}</span></td>
+      <td><span class="text-mono text-muted text-sm">${p.sessionsPlayed||0}</span></td>
+      <td>${spark}</td></tr>`;
+  }).join('');
+  const hist=document.getElementById('session-history');
+  if(sessionHistory.length===0){hist.innerHTML='<div class="empty-state" style="padding:1.5rem;"><div>No sessions recorded yet</div></div>';return;}
+  hist.innerHTML=sessionHistory.map(s=>{
+    const rounds=s.rounds||[];
+    const games=rounds.reduce((n,r)=>(r.pairings||[]).length+n,0);
+    return `<div class="sh-row"><div class="sh-date">${s.date||'–'}</div>
+      <div class="sh-info"><b>${s.player_count||0} players</b> · ${rounds.length} rounds · ${games} games</div>
+      <div>${s.active?'<span class="tag tag-green">LIVE</span>':'<span style="background:rgba(122,144,168,.1);color:var(--text2);" class="tag">DONE</span>'}</div></div>`;
+  }).join('');
+}
+
+function sparkline(history){
+  if(!history||history.length<2) return '<span class="text-muted text-sm">–</span>';
+  const vals=history.map(h=>h.rating),mn=Math.min(...vals),mx=Math.max(...vals),rng=mx-mn||1;
+  const last=vals[vals.length-1],prev=vals[vals.length-2];
+  const arrow=last>prev?'↑':last<prev?'↓':'→';
+  const color=last>prev?'var(--green)':last<prev?'var(--red)':'var(--text2)';
+  return `<div class="sparkbar">${vals.map((v,i)=>{const h=Math.max(3,Math.round(((v-mn)/rng)*18));const c=i===vals.length-1?color:'rgba(122,144,168,.4)';return `<div class="sparkbar-seg" style="height:${h}px;background:${c};"></div>`;}).join('')}</div> <span style="color:${color};font-family:'IBM Plex Mono',monospace;font-size:.75rem;">${arrow}${last}</span>`;
+}
+
+// ========== PLAYER MANAGEMENT ==========
+function openAddPlayer(){
+  document.getElementById('modal-player-title').textContent='Add Player';
+  ['p-fname','p-lname'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('p-rating').value='800'; document.getElementById('p-age').value='Under 12';
+  document.getElementById('p-id').value='';
+  document.getElementById('modal-player').style.display='flex';
+  document.getElementById('p-fname').focus();
+}
+function editPlayer(id){
+  const p=players.find(x=>x.id===id); if(!p) return;
+  const[fn,...rest]=p.name.split(' ');
+  document.getElementById('modal-player-title').textContent='Edit Player';
+  document.getElementById('p-fname').value=fn; document.getElementById('p-lname').value=rest.join(' ');
+  document.getElementById('p-rating').value=p.rating; document.getElementById('p-age').value=p.ageGroup;
+  document.getElementById('p-id').value=id;
+  document.getElementById('modal-player').style.display='flex';
+}
+async function savePlayer(){
+  const fn=document.getElementById('p-fname').value.trim(),ln=document.getElementById('p-lname').value.trim();
+  const rating=parseInt(document.getElementById('p-rating').value)||800,age=document.getElementById('p-age').value,eid=document.getElementById('p-id').value;
+  if(!fn){showToast('First name required','warn');return;}
+  const name=ln?`${fn} ${ln}`:fn;
+  let saved;
+  if(eid){saved=players.find(x=>x.id===eid);if(saved){saved.name=name;saved.rating=rating;saved.ageGroup=age;}}
+  else{saved={id:'p'+Date.now(),name,rating,ageGroup:age,wins:0,losses:0,draws:0,ratingHistory:[],sessionsPlayed:0};players.push(saved);}
+  await savePlayerDB(saved); closeModal('modal-player'); refreshAll();
+  showToast(eid?'Player updated':'Player added','ok');
+}
+async function deletePlayer(id){
+  if(!confirm('Remove this player?')) return;
+  players=players.filter(p=>p.id!==id); session.checkedIn=session.checkedIn.filter(x=>x!==id);
+  await deletePlayerDB(id); await saveSess(); refreshAll(); showToast('Player removed','ok');
+}
+async function resetSeason(){
+  if(!confirm('Reset ALL ratings, wins, losses, draws, and history? Cannot be undone.')) return;
+  for(const p of players){p.wins=0;p.losses=0;p.draws=0;p.sessionsPlayed=0;p.ratingHistory=[];p.rating=800;await savePlayerDB(p);}
+  refreshAll(); showToast('Season reset','ok');
+}
+
+// ========== QR CARDS ==========
+function getBaseURL(){return window.location.href.split('#')[0];}
+function printQRCards(){
+  const sec=document.getElementById('qr-grid-section'),grid=document.getElementById('qr-grid');
+  sec.style.display='block'; grid.innerHTML='';
+  players.forEach(p=>{
+    const url=`${getBaseURL()}#checkin/${p.id}`,card=document.createElement('div');
+    card.className='qr-card-item';
+    card.innerHTML=`<div class="qn">♟ ${p.name}</div><div class="qrs">${p.ageGroup} · ${p.rating} pts</div><div id="qr-${p.id}" style="margin:.5rem auto;display:inline-block;"></div><div style="font-size:.6rem;color:#999;margin-top:.25rem;">Scan to check in</div>`;
+    grid.appendChild(card);
+    setTimeout(()=>{try{new QRCode(document.getElementById(`qr-${p.id}`),{text:url,width:120,height:120,colorDark:'#000',colorLight:'#fff',correctLevel:QRCode.CorrectLevel.M});}catch(e){}},80);
+  });
+  showToast('QR cards ready — Ctrl+P to print','ok');
+  setTimeout(()=>window.print(),1500);
+}
+function hideQRSection(){document.getElementById('qr-grid-section').style.display='none';}
+
+// ========== CONFIG ==========
+function openConfig(){
+  const cfg=getCfg();
+  document.getElementById('cfg-url').value=cfg.url; document.getElementById('cfg-key').value=cfg.key;
+  document.getElementById('cfg-status').textContent='';
+  document.getElementById('modal-config').style.display='flex';
+}
+async function saveConfig(){
+  const url=document.getElementById('cfg-url').value.trim(),key=document.getElementById('cfg-key').value.trim();
+  if(!url||!key){showToast('Enter both URL and key','warn');return;}
+  document.getElementById('cfg-status').textContent='Testing connection...';
+  saveCfgLocal(url,key);
+  if(initSB(url,key)){
+    try{
+      const{error}=await sb.from('players').select('id').limit(1);
+      if(error) throw error;
+      setDot('connected'); subscribeRT(); closeModal('modal-config');
+      showToast('✓ Connected to Supabase','ok');
+      await loadPlayers(); await loadSession(); await loadHistory();
+      refreshAll();
+    }catch(e){
+      document.getElementById('cfg-status').textContent='Connection failed: '+e.message;
+      setDot('disconnected');
+    }
+  }
+}
+
+// ========== MODAL / TOAST / CLOCK ==========
+function closeModal(id){document.getElementById(id).style.display='none';}
+let _tt=null;
+function showToast(msg,type='ok'){
+  const t=document.getElementById('toast');
+  const c={ok:'var(--green)',warn:'var(--accent)',info:'var(--blue)'};
+  const ic={ok:'✓',warn:'⚠',info:'ℹ'};
+  t.innerHTML=`<span style="color:${c[type]||c.ok}">${ic[type]||'✓'}</span> ${msg}`;
+  t.style.display='flex'; if(_tt) clearTimeout(_tt);
+  _tt=setTimeout(()=>t.style.display='none',3500);
+}
+function updateClock(){
+  const now=new Date(),time=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),date=now.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  const e=document.getElementById('dv-clock'); if(e) e.textContent=`${date} · ${time}`;
+  const s=document.getElementById('dv-s-date'); if(s) s.innerHTML=`<b>${date}</b>`;
+}
+
+// ========== SEED DATA ==========
+async function seedDemo(){
+  if(players.length>0) return;
+  const names=[['Amir','Khan','Under 12',820],['Sophia','Patel','Under 10',750],['Jake','Williams','Under 14',960],['Mei','Chen','Under 12',870],['Oliver','Brown','Under 16',1050],['Isla','Johnson','Under 10',680],['Noah','Davis','Under 14',900],['Zara','Ahmed','Under 12',810]];
+  for(const[fn,ln,age,r] of names){
+    const p={id:'p'+Date.now()+Math.random().toString(36).slice(2,6),name:`${fn} ${ln}`,rating:r,ageGroup:age,wins:0,losses:0,draws:0,ratingHistory:[],sessionsPlayed:0};
+    players.push(p); await savePlayerDB(p);
+  }
+  showToast('Demo players loaded','ok'); refreshAll();
+}
+
+// ========== ROUTING ==========
+let currentView='home';
+function nav(view){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('view-'+view).classList.add('active');
+  const idx={home:0,checkin:1,pairings:2,display:3,players:4,season:5};
+  document.querySelectorAll('.nav-btn')[idx[view]]?.classList.add('active');
+  currentView=view; window.location.hash=view; renderView(view);
+}
+function renderView(v){
+  if(v==='home') renderHome();
+  else if(v==='checkin') renderCheckin();
+  else if(v==='pairings') renderPairings();
+  else if(v==='display') renderDisplay();
+  else if(v==='players') renderPlayers();
+  else if(v==='season'){loadHistory().then(renderSeason);renderSeason();}
+}
+function refreshAll(){renderHome();renderCheckin();renderPlayers();if(currentView==='pairings')renderPairings();if(currentView==='display')renderDisplay();}
+
+function handleHash(){
+  const h=window.location.hash.replace('#','');
+  if(h.startsWith('checkin/')){checkInFromQR(h.split('/')[1]);nav('checkin');return true;}
+  if(h.startsWith('board/')){nav('pairings');setTimeout(()=>{const b=parseInt(h.split('/')[1]),el=document.getElementById('board-'+b);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('highlight');setTimeout(()=>el.classList.remove('highlight'),3000);}},200);return true;}
+  if(['home','checkin','pairings','display','players','season'].includes(h)){nav(h);return true;}
+  return false;
+}
+window.addEventListener('hashchange',handleHash);
+
+// ========== INIT ==========
+document.addEventListener('keydown',e=>{if(e.key==='Escape') document.querySelectorAll('.overlay').forEach(m=>m.style.display='none');});
+setInterval(()=>{updateClock();if(currentView==='display')renderDisplay();},5000);
+updateClock();
+
+async function init(){
+  const cfg=getCfg();
+  if(cfg.url&&cfg.key){
+    setDot('loading');
+    if(initSB(cfg.url,cfg.key)){
+      try{
+        const{error}=await sb.from('players').select('id').limit(1);
+        if(!error){setDot('connected');subscribeRT();}
+        else setDot('disconnected');
+      }catch(e){setDot('disconnected');}
+    }
+  }
+  await loadPlayers(); await loadSession(); await loadHistory();
+  if(!handleHash()) nav('home');
+  refreshAll();
+  if(players.length===0) setTimeout(async()=>{if(confirm('Load demo players to try the app?')) await seedDemo();},400);
+}
+init();
+</script>
+</body>
+</html>
